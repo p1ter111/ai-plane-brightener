@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NightPlane AI</title>
+    <link rel="stylesheet" href="web/styles.css?v=69" />
+    <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+    <script defer src="web/app.js?v=69"></script>
+  </head>
+  <body class="home-active">
+    <header class="topbar site-header">
+      <a id="brandHome" class="brand" href="#home" aria-label="返回 NightPlane AI 主页">
+        <i data-lucide="plane"></i>
+        <span>NightPlane <strong>AI</strong></span>
+      </a>
+      <nav class="site-nav" aria-label="主导航">
+        <button id="navDocs" class="nav-link" type="button">文档</button>
+        <button id="navApi" class="nav-link" type="button">API 接入</button>
+        <button id="navSupport" class="nav-link" type="button">支持</button>
+        <button id="startUsing" class="header-cta" type="button">开始使用</button>
+      </nav>
+      <div class="status-pill" id="runtimeStatus">
+        <i data-lucide="cpu"></i>
+        <span>等待加载模型</span>
+      </div>
+    </header>
+
+    <main id="homeView" class="home-view">
+      <section class="home-hero">
+        <div class="hero-copy">
+          <h1>夜间飞机照片<br />智能识别与增亮</h1>
+          <p>夜间飞机照片自动识别、描边并只对飞机主体增亮。<br />支持外部 AI 精修完整轮廓</p>
+          <button id="homeUpload" class="hero-cta" type="button">
+            <i data-lucide="upload"></i>
+            <span>上传照片</span>
+          </button>
+        </div>
+        <div class="hero-media">
+          <img src="web/assets/hero-plane.png" alt="夜间飞机照片" />
+        </div>
+      </section>
+
+      <section class="feature-grid" aria-label="功能入口">
+        <button class="feature-card" type="button" data-home-action="upload">
+          <i data-lucide="image"></i>
+          <strong>上传照片</strong>
+          <span>选择夜间飞机照片</span>
+        </button>
+        <button class="feature-card" type="button" data-home-action="recognize">
+          <i data-lucide="plane"></i>
+          <strong>自动识别飞机</strong>
+          <span>AI 识别飞机完整轮廓</span>
+        </button>
+        <button class="feature-card" type="button" data-home-action="brighten">
+          <i data-lucide="wand-sparkles"></i>
+          <strong>飞机内部增亮</strong>
+          <span>只增亮飞机主体</span>
+        </button>
+        <button class="feature-card" type="button" data-home-action="api">
+          <i data-lucide="bot"></i>
+          <strong>AI 接入区</strong>
+          <span>配置并测试 AI 连接</span>
+        </button>
+        <button class="feature-card" type="button" data-home-action="debug">
+          <i data-lucide="code-xml"></i>
+          <strong>调试导出</strong>
+          <span>导出请求与响应数据</span>
+        </button>
+        <button class="feature-card" type="button" data-home-action="download">
+          <i data-lucide="download"></i>
+          <strong>下载结果</strong>
+          <span>下载处理结果与报告</span>
+        </button>
+      </section>
+
+      <footer class="home-footer">
+        <div class="footer-brand">
+          <i data-lucide="plane"></i>
+          <span>NightPlane AI</span>
+        </div>
+        <span>© 2026 NightPlane AI. All rights reserved.</span>
+      </footer>
+    </main>
+
+    <main id="workbenchView" class="workspace app-workbench">
+      <aside class="tools">
+        <button id="backHome" class="back-home" type="button">
+          <i data-lucide="arrow-left"></i>
+          返回主页
+        </button>
+        <section class="tool-section upload-section">
+          <label class="file-picker">
+            <input id="imageInput" type="file" accept="image/*" multiple />
+            <span><i data-lucide="images"></i>选择照片</span>
+          </label>
+          <button id="loadBuiltinModel" class="advanced-control" type="button">
+            <i data-lucide="sparkles"></i>
+            加载内置飞机分割模型
+          </button>
+          <label class="file-picker secondary advanced-control">
+            <input id="modelInput" type="file" accept=".onnx" />
+            <span><i data-lucide="brain-circuit"></i>更换 ONNX 分割模型</span>
+          </label>
+        </section>
+
+        <section class="tool-section simple-controls">
+          <div class="control-row">
+            <label for="strength">曝光</label>
+            <output id="strengthValue">0.55</output>
+          </div>
+          <input id="strength" type="range" min="0.10" max="1.50" step="0.05" value="0.55" />
+
+          <div class="control-row">
+            <label for="maxLuma">高光</label>
+            <output id="maxLumaValue">0.42</output>
+          </div>
+          <input id="maxLuma" type="range" min="0.25" max="0.75" step="0.01" value="0.42" />
+
+          <div class="control-row">
+            <label for="contrast">对比</label>
+            <output id="contrastValue">0.08</output>
+          </div>
+          <input id="contrast" type="range" min="0.00" max="0.40" step="0.01" value="0.08" />
+        </section>
+
+        <section class="tool-section advanced-controls">
+          <div class="control-row">
+            <label for="confidence">检测置信度</label>
+            <output id="confidenceValue">0.25</output>
+          </div>
+          <input id="confidence" type="range" min="0.05" max="0.80" step="0.01" value="0.25" />
+          <select id="classMode">
+            <option value="coco" selected>COCO airplane</option>
+            <option value="auto">自动最高类别</option>
+          </select>
+          <div class="control-row">
+            <label for="maskThreshold">分割阈值</label>
+            <output id="maskThresholdValue">0.32</output>
+          </div>
+          <input id="maskThreshold" type="range" min="0.15" max="0.65" step="0.01" value="0.32" />
+          <div class="control-row">
+            <label for="silhouetteGrow">暗部轮廓补全</label>
+            <output id="silhouetteGrowValue">0.35</output>
+          </div>
+          <input id="silhouetteGrow" type="range" min="0.00" max="1.00" step="0.05" value="0.35" />
+          <div class="control-row">
+            <label for="shadowLift">暗部提升</label>
+            <output id="shadowLiftValue">0.35</output>
+          </div>
+          <input id="shadowLift" type="range" min="0.00" max="1.00" step="0.05" value="0.35" />
+          <div class="control-row">
+            <label for="detailBoost">细节增强</label>
+            <output id="detailBoostValue">0.35</output>
+          </div>
+          <input id="detailBoost" type="range" min="0.00" max="1.00" step="0.05" value="0.35" />
+
+          <div class="control-row">
+            <label for="feather">边缘羽化</label>
+            <output id="featherValue">10</output>
+          </div>
+          <input id="feather" type="range" min="0" max="40" step="1" value="10" />
+        </section>
+
+        <section class="tool-section toggles advanced-controls">
+          <label title="已锁定：必须使用像素级分割模型，避免退回矩形框增亮。">
+            <input id="requireSeg" type="checkbox" checked disabled />
+            <span>必须使用分割模型</span>
+          </label>
+          <label title="已锁定：蒙版不完整或混入背景时会拒绝输出。">
+            <input id="strictMaskQuality" type="checkbox" checked disabled />
+            <span>严格蒙版质量</span>
+          </label>
+          <label>
+            <input id="mainOnly" type="checkbox" checked />
+            <span>仅主目标</span>
+          </label>
+          <label>
+            <input id="showMask" type="checkbox" />
+            <span>显示蒙版</span>
+          </label>
+          <label>
+            <input id="showOutline" type="checkbox" checked />
+            <span>显示飞机描边</span>
+          </label>
+          <label>
+            <input id="showBoxes" type="checkbox" />
+            <span>显示检测框</span>
+          </label>
+          <label>
+            <input id="useSilhouetteGrow" type="checkbox" checked />
+            <span>补全暗部剪影</span>
+          </label>
+        </section>
+
+        <section class="actions">
+          <button id="processCurrent" class="primary" type="button">
+            <i data-lucide="wand-sparkles"></i>
+            处理当前照片
+          </button>
+          <button id="processAll" class="advanced-control" type="button">
+            <i data-lucide="list-checks"></i>
+            批量处理
+          </button>
+          <button id="downloadCurrent" type="button" disabled>
+            <i data-lucide="download"></i>
+            下载当前结果
+          </button>
+          <button id="downloadMask" class="advanced-control" type="button" disabled>
+            <i data-lucide="scan-line"></i>
+            下载飞机蒙版
+          </button>
+          <button id="downloadProof" class="advanced-control" type="button" disabled>
+            <i data-lucide="badge-check"></i>
+            下载检查图
+          </button>
+          <button id="downloadQualityReport" class="advanced-control" type="button" disabled>
+            <i data-lucide="file-spreadsheet"></i>
+            下载质量报告
+          </button>
+        </section>
+
+        <section class="tool-section ai-panel">
+          <div class="panel-title">API 接入</div>
+          <label>
+            <span>API 地址</span>
+            <input id="aiEndpoint" type="url" value="https://api.openai.com/v1/responses" />
+          </label>
+          <label>
+            <span>模型</span>
+            <input id="aiModel" type="text" value="gpt-4.1-mini" />
+          </label>
+          <label>
+            <span>API Key</span>
+            <input id="aiApiKey" type="password" autocomplete="off" placeholder="只保存在当前浏览器会话" />
+          </label>
+          <label class="advanced-control">
+            <span>认证方式</span>
+            <select id="aiAuthMode">
+              <option value="bearer" selected>Bearer API Key</option>
+              <option value="custom">只用自定义请求头</option>
+            </select>
+          </label>
+          <label class="advanced-control">
+            <span>额外请求头 JSON</span>
+            <textarea id="aiExtraHeaders" rows="3" placeholder='例如 {"x-api-key":"${API_KEY}"}，只保存在当前浏览器会话'></textarea>
+          </label>
+          <label class="advanced-control">
+            <span>分析要求</span>
+            <textarea id="aiPrompt" rows="7">请严格识别夜间照片里的飞机完整外形。目标不是检测框，而是像素级飞机轮廓：机身、机翼、尾翼、发动机、起落架都要尽量包含；天空、云、灯光、地面不要选入。请先简短说明当前蒙版的问题，然后在最后单独输出 PLANE_MASK_JSON，用原图像素坐标给出飞机完整外轮廓。</textarea>
+          </label>
+          <label class="ai-switch advanced-control">
+            <input id="aiStructuredOutput" type="checkbox" checked />
+            <span>支持时启用 JSON Schema 输出</span>
+          </label>
+          <button id="saveAiSettings" class="advanced-control" type="button">
+            <i data-lucide="save"></i>
+            保存 AI 设置
+          </button>
+          <button id="testAiConnection" type="button">
+            <i data-lucide="plug-zap"></i>
+            测试 AI 连接
+          </button>
+          <button id="analyzeCurrent" type="button" class="advanced-control" disabled>
+            <i data-lucide="bot"></i>
+            AI 分析当前轮廓
+          </button>
+          <button id="applyAiOutline" type="button" disabled>
+            <i data-lucide="wand-sparkles"></i>
+            AI 识别飞机轮廓
+          </button>
+          <button id="downloadAiReport" type="button" class="advanced-control" disabled>
+            <i data-lucide="file-text"></i>
+            下载 AI 分析报告
+          </button>
+          <button id="downloadAiRawResponse" type="button" class="advanced-control" disabled>
+            <i data-lucide="file-search"></i>
+            下载 AI 原始响应
+          </button>
+          <button id="downloadAiTrace" type="button" class="advanced-control" disabled>
+            <i data-lucide="list-checks"></i>
+            下载 AI 流程日志
+          </button>
+          <button id="downloadAiRequest" type="button" class="advanced-control" disabled>
+            <i data-lucide="file-json"></i>
+            下载 AI 请求 JSON
+          </button>
+          <button id="downloadAiProxyPayload" type="button" class="advanced-control" disabled>
+            <i data-lucide="terminal"></i>
+            下载代理测试 JSON
+          </button>
+          <button id="downloadAiResponseTemplate" type="button" class="advanced-control">
+            <i data-lucide="braces"></i>
+            下载 AI 返回模板
+          </button>
+          <button id="downloadAiResponseSchema" type="button" class="advanced-control">
+            <i data-lucide="code-xml"></i>
+            下载 AI 返回 Schema
+          </button>
+          <button id="downloadAiIntegrationGuide" type="button" class="advanced-control">
+            <i data-lucide="book-open"></i>
+            下载 AI 接入说明
+          </button>
+          <label class="advanced-control">
+            <span>粘贴 AI 返回结果</span>
+            <textarea id="aiPasteResult" rows="5" placeholder="粘贴 PLANE_MASK_JSON、COCO segmentation、mask_data_url / mask_base64，或完整 AI 响应 JSON"></textarea>
+          </label>
+          <button id="applyPastedAiResult" type="button" class="advanced-control" disabled>
+            <i data-lucide="clipboard-check"></i>
+            应用粘贴结果
+          </button>
+          <div class="ai-status" id="aiStatus">填写 API Key 后，可让 AI 重新识别飞机轮廓。</div>
+          <div id="aiProcess" class="ai-process advanced-control" aria-live="polite"></div>
+          <pre id="aiOutput" class="ai-output advanced-control">等待分析结果。</pre>
+          <pre id="aiTrace" class="ai-trace advanced-control">AI 流程日志会显示在这里。</pre>
+        </section>
+
+        <section class="tool-section quality-panel advanced-controls">
+          <div class="quality-title">蒙版质量</div>
+          <dl>
+            <div>
+              <dt>模型输入</dt>
+              <dd id="qualityModelSize">-</dd>
+            </div>
+            <div>
+              <dt>覆盖率</dt>
+              <dd id="qualityCoverage">-</dd>
+            </div>
+            <div>
+              <dt>整图选区</dt>
+              <dd id="qualityImageCoverage">-</dd>
+            </div>
+            <div>
+              <dt>检测框占图</dt>
+              <dd id="qualityBoxImageCoverage">-</dd>
+            </div>
+            <div>
+              <dt>选区/框比</dt>
+              <dd id="qualityImageBoxRatio">-</dd>
+            </div>
+            <div>
+              <dt>目标范围</dt>
+              <dd id="qualityTarget">-</dd>
+            </div>
+            <div>
+              <dt>轮廓跨度</dt>
+              <dd id="qualitySpan">-</dd>
+            </div>
+            <div>
+              <dt>端部支撑</dt>
+              <dd id="qualityTips">-</dd>
+            </div>
+            <div>
+              <dt>分段覆盖</dt>
+              <dd id="qualitySlices">-</dd>
+            </div>
+            <div>
+              <dt>主体连通</dt>
+              <dd id="qualityConnected">-</dd>
+            </div>
+          </dl>
+        </section>
+      </aside>
+
+      <section class="stage">
+        <div class="viewer-shell">
+          <canvas id="previewCanvas" width="1280" height="820"></canvas>
+          <div class="empty-state" id="emptyState">
+            <i data-lucide="plane"></i>
+            <span>选择照片后即可使用内置飞机分割模型处理</span>
+          </div>
+        </div>
+
+        <div class="timeline">
+          <div class="timeline-head">
+            <strong id="queueTitle">未选择照片</strong>
+            <span id="processLog">照片不会上传，所有处理都在本机浏览器完成。</span>
+          </div>
+          <div class="thumb-strip" id="thumbStrip"></div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
