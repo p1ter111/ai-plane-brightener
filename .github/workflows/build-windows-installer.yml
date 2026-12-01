@@ -48,6 +48,11 @@ jobs:
           old = 'env=env,cwd=relocated,stderr=subprocess.PIPE,text=True,encoding="utf-8")'
           assert s.count(old) == 1
           p.write_text(s.replace(old, 'env=env,cwd=relocated,stderr=None,text=True,encoding="utf-8")'), encoding="utf-8")
+          s = p.read_text(encoding="utf-8")
+          old = 'if key in ("HOME","TMPDIR","TEMP","TMP","SystemRoot","WINDIR","LOCALAPPDATA","USERPROFILE","APPDATA")'
+          new = 'if key.upper() in ("HOME","TMPDIR","TEMP","TMP","SYSTEMROOT","WINDIR","LOCALAPPDATA","USERPROFILE","APPDATA")'
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, new), encoding="utf-8")
       - name: Restore verified model download cache
         id: model-cache
         uses: actions/cache/restore@v4
