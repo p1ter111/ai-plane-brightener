@@ -33,36 +33,21 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check 'Pillow==13.0.0' 'modelscope[hub]==1.40.3' 'modelscope-hub==0.7.2'
           choco install innosetup --yes --no-progress
-      - name: Fix PowerShell host selection for signature verification
+      - name: Apply Windows runtime compatibility fixes
         shell: python
         run: |
           from pathlib import Path
-          p = Path("tools/build_windows_installer.py")
-          s = p.read_text(encoding="utf-8")
-          old = 'subprocess.run(["powershell","-NoProfile","-NonInteractive","-Command",signature_script],env=env,check=True)'
-          new = 'subprocess.run([shutil.which("pwsh") or "powershell","-NoProfile","-NonInteractive","-Command",signature_script],env=env,check=True)'
-          assert s.count(old) == 1
-          p.write_text(s.replace(old, new), encoding="utf-8")
-          p = Path("tools/test_desktop_bundle.py")
-          s = p.read_text(encoding="utf-8")
-          old = 'env=env,cwd=relocated,stderr=subprocess.PIPE,text=True,encoding="utf-8")'
-          assert s.count(old) == 1
-          p.write_text(s.replace(old, 'env=env,cwd=relocated,stderr=None,text=True,encoding="utf-8")'), encoding="utf-8")
-          s = p.read_text(encoding="utf-8")
-          old = 'if key in ("HOME","TMPDIR","TEMP","TMP","SystemRoot","WINDIR","LOCALAPPDATA","USERPROFILE","APPDATA")'
-          new = 'if key.upper() in ("HOME","TMPDIR","TEMP","TMP","SYSTEMROOT","WINDIR","LOCALAPPDATA","USERPROFILE","APPDATA")'
-          assert s.count(old) == 1
-          p.write_text(s.replace(old, new), encoding="utf-8")
-          s = p.read_text(encoding="utf-8")
-          old = 'env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding="utf-8")'
-          assert s.count(old) == 1
-          p.write_text(s.replace(old, 'env=env,stdout=subprocess.PIPE,stderr=None,text=True,encoding="utf-8")'), encoding="utf-8")
-          p = Path("desktop/windows/Launcher.cs")
-          s = p.read_text(encoding="utf-8")
-          old = 'Console.OutputEncoding=new System.Text.UTF8Encoding(false);'
-          new = 'Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), new System.Text.UTF8Encoding(false)) { AutoFlush=true });'
-          assert s.count(old) == 1
-          p.write_text(s.replace(old, new), encoding="utf-8")
+          def replace(path, old, new):
+              p = Path(path)
+              s = p.read_text(encoding="utf-8")
+              assert s.count(old) == 1, path
+              p.write_text(s.replace(old, new), encoding="utf-8")
+          replace("tools/build_windows_installer.py", 'subprocess.run(["powershell","-NoProfile","-NonInteractive","-Command",signature_script],env=env,check=True)', 'subprocess.run([shutil.which("pwsh") or "powershell","-NoProfile","-NonInteractive","-Command",signature_script],env=env,check=True)')
+          replace("tools/test_desktop_bundle.py", 'env=env,cwd=relocated,stderr=subprocess.PIPE,text=True,encoding="utf-8")', 'env=env,cwd=relocated,stderr=None,text=True,encoding="utf-8")')
+          replace("tools/test_desktop_bundle.py", 'if key in ("HOME","TMPDIR","TEMP","TMP","SystemRoot","WINDIR","LOCALAPPDATA","USERPROFILE","APPDATA")', 'if key.upper() in ("HOME","TMPDIR","TEMP","TMP","SYSTEMROOT","WINDIR","LOCALAPPDATA","USERPROFILE","APPDATA")')
+          replace("tools/test_desktop_bundle.py", 'env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding="utf-8")', 'env=env,stdout=subprocess.PIPE,stderr=None,text=True,encoding="utf-8")')
+          replace("desktop/windows/Launcher.cs", 'Console.OutputEncoding=new System.Text.UTF8Encoding(false);', 'Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), new System.Text.UTF8Encoding(false)) { AutoFlush=true });')
+          replace("ai_plane_brightener/sam3_segment_worker.py", 'def main():\n    protocol = sys.stdout\n', 'def main():\n    # Explicit UTF-8 for Windows redirected pipes.\n    for stream in (sys.stdout, sys.stderr):\n        if hasattr(stream, "reconfigure"):\n            stream.reconfigure(encoding="utf-8", errors="backslashreplace")\n    protocol = sys.stdout\n')
       - name: Restore verified model download cache
         id: model-cache
         uses: actions/cache/restore@v4
@@ -91,3 +76,37 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: NightPlane-AI-Windows-x64-offline-preview
+          path: release-files
+      - name: Publish verified Windows preview installer
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_SHA: ${{ github.sha }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          tag="windows-v0.1.0-preview-${RUN_NUMBER}"
+          cat > release-notes.md <<'NOTES'
+          Windows 11 x64 离线预览版，内含 SAM3、Python 和 Node，无需单独配置模型。
+
+          安装：下载 Setup.exe 和所有同名 .bin 文件，放进同一个文件夹，再双击 Setup.exe。不要下载页面自动附带的 Source code 来安装。
+
+          建议至少 16 GB 内存，安装时预留 12 GB 磁盘空间。此版本使用 CPU 推理。
+
+          已通过 Windows 构建环境中的运行库导入、中文路径迁移、启动器启动、离线模型加载及请求、进程退出测试。这不代表已在独立用户电脑验收，也不代表飞机蒙版达到 95% 准确率。
+
+          预览版尚未做发布者代码签名。模型来源及许可随安装包提供。校验值见 SHA256SUMS.txt。
+          NOTES
+          mapfile -d '' files < <(find release-files -type f -print0)
+          test "${#files[@]}" -gt 0
+          gh release create "$tag" "${files[@]}" --repo "$GH_REPO" --target "$RELEASE_SHA" --title "NightPlane AI 0.1.0 — Windows 离线预览版" --notes-file release-notes.md --prerelease
