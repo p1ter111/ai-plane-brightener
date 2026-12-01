@@ -1,0 +1,51 @@
+name: Build Windows offline installer
+
+on:
+  push:
+    branches: ["build/windows-installer-20261201"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Verify and extract current application snapshot
+        shell: python
+        run: |
+          import hashlib, pathlib, zipfile
+          archive = pathlib.Path("nightplane-windows-build-source.zip")
+          assert hashlib.sha256(archive.read_bytes()).hexdigest() == "456e400453016d03949f220147e1470d7d91ea42270fb97198e50c1dca3904e7", "Source snapshot integrity mismatch"
+          with zipfile.ZipFile(archive) as source:
+              for name in source.namelist():
+                  target = pathlib.Path(name)
+                  assert not target.is_absolute() and ".." not in target.parts
+              source.extractall(".")
+      - name: Install builder tools
+        run: |
+          python -m pip install --disable-pip-version-check 'Pillow==13.0.0' 'modelscope[hub]==1.40.3' 'modelscope-hub==0.7.2'
+          choco install innosetup --yes --no-progress
+      - name: Stage isolated Windows runtimes and pinned SAM3 model
+        run: python tools/build_windows_installer.py stage
+      - name: Verify relocation, offline model loading and process cleanup
+        run: python tools/test_desktop_bundle.py --bundle 'dist/windows-payload/NightPlane AI' --report dist/verification/windows.json --load-model
+      - name: Compile Windows installer
+        run: python tools/build_windows_installer.py package
+      - name: Upload complete installer folder
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: NightPlane-AI-Windows-x64-offline-preview
+          path: |
+            dist/windows-installer/*
+            dist/verification/windows.json
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
